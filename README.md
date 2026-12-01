@@ -37,7 +37,7 @@ obs-browser depends on:
 | --------------------------------------------- | ----------------------------------------- | ------------------- |
 | Synchronous per-frame pixel/texture readback   | OSR paint -> OBS texture                  | Only `servo_webview_paint` (into its own surface) + an async `take_screenshot` |
 | Mouse/keyboard/scroll injection                | `browser-client.cpp`, keyboard helpers    | Not exposed (https://github.com/servo/servo/pull/49334) |
-| JS <-> native bridge (`window.obsstudio`)      | `browser-app.cpp`, scheme handler         | Not exposed (https://github.com/servo/servo/pull/44469, https://github.com/servo/servo/issues/41654) |
+| JS <-> native bridge (`window.obsstudio`)      | `browser-app.cpp`, scheme handler         | Not exposed (https://github.com/servo/servo/pull/44469, https://github.com/servo/servo/pull/40513, https://github.com/servo/servo/issues/35665) |
 | Custom scheme handler (`http://absolute/...`) | `browser-scheme.cpp`                      | Not exposed (possibly https://github.com/servo/servo/pull/49332) |
 | DevTools / dockable panel                      | `panel/*`                                  | No equivalent concept yet |
 | GPU shared-texture interop (D3D11/GL)          | `browser-client.cpp` OSR                  | Only a software rendering context is exposed |
