@@ -9,7 +9,7 @@ option(
 if(NOT ENABLE_BROWSER)
     target_disable(obs-browser)
     target_disable_feature(
-      obs-browser "Browser sources are not enabled by default (set SERVO_ROOT_DIR or SERVO_CAPI_PREFIX and ENABLE_BROWSER)"
+      obs-browser "Browser sources are not enabled by default (set SERVO_ROOT_DIR and ENABLE_BROWSER)"
     )
 
     return()
@@ -53,10 +53,10 @@ target_link_libraries(
         OBS::frontend-api
         OBS::websocket-api
         nlohmann_json::nlohmann_json
-        Servo::capi
+        Servo::embed
 )
 
-add_dependencies(obs-browser servo_capi_build)
+add_dependencies(obs-browser servo_embed_build)
 
 if(OS_WINDOWS)
     include(cmake/os-windows.cmake)

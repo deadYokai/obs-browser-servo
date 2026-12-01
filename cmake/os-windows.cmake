@@ -11,5 +11,5 @@ set(OBS_EXECUTABLE_DESTINATION "${OBS_PLUGIN_DESTINATION}")
 add_custom_command(
   TARGET obs-browser
   POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy "${SERVO_INSTALL_PREFIX}/bin/servo_capi.dll" "$<TARGET_FILE_DIR:obs-browser>"
-  COMMENT "Copying Servo C API DLL next to obs-browser")
+  COMMAND ${CMAKE_COMMAND} -E copy "${SERVO_EMBED_ARTIFACT_DIR}/obs_servo_embed.dll" "$<TARGET_FILE_DIR:obs-browser>"
+  COMMENT "Copying obs-servo-embed DLL next to obs-browser")

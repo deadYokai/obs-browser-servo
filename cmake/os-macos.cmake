@@ -16,5 +16,5 @@ set_target_properties(
 add_custom_command(
   TARGET obs-browser
   POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy "${SERVO_INSTALL_PREFIX}/lib/libservo_capi.dylib" "$<TARGET_FILE_DIR:obs-browser>"
-  COMMENT "Copying Servo C API dylib next to obs-browser")
+  COMMAND ${CMAKE_COMMAND} -E copy "${SERVO_EMBED_ARTIFACT_DIR}/libobs_servo_embed.dylib" "$<TARGET_FILE_DIR:obs-browser>"
+  COMMENT "Copying obs-servo-embed dylib next to obs-browser")

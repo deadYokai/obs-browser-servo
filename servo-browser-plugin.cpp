@@ -1,50 +1,40 @@
 #include <obs-module.h>
 #include <util/base.h>
 
-#include <servo/servo_capi.h>
+#include <obs-servo-embed.hpp>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("obs-browser", "en-US")
 
-MODULE_EXPORT const char* obs_module_description(void)
+MODULE_EXPORT const char *obs_module_description(void)
 {
-    return "Browser source plugin (Servo port scaffolding - source registration not yet "
-           "implemented)";
+	return "Browser source plugin (Servo port scaffolding - source registration not yet implemented)";
 }
 
-extern "C" static void servo_wake_callback_noop(void)
+static void obs_servo_wake_callback(void *user_data)
 {
-    /* Nothing to wake yet: this smoke test never spins an event loop. */
+	UNUSED_PARAMETER(user_data);
 }
 
 bool obs_module_load(void)
 {
-    blog(LOG_INFO,
-         "[obs-browser] Servo port scaffolding loaded - no browser source registered yet");
+	blog(LOG_INFO, "[obs-browser] Servo port scaffolding loaded - no browser source registered yet");
 
-    ServoBuilder* builder = servo_builder_create();
-    if (!builder)
-    {
-        blog(LOG_ERROR, "[obs-browser] servo_builder_create() failed");
-        return false;
-    }
+	ObsServoWaker waker = {};
+	waker.wake = obs_servo_wake_callback;
+	waker.user_data = nullptr;
 
-    ServoEventLoopWaker waker;
-    waker.wake_callback = servo_wake_callback_noop;
-    servo_builder_set_event_loop_waker(builder, waker);
+	ObsServo *servo = obs_servo_create(waker);
+	if (!servo) {
+		blog(LOG_ERROR, "[obs-browser] obs_servo_create() failed");
+		return false;
+	}
 
-    Servo* servo = servo_builder_build(builder);
-    if (!servo)
-    {
-        blog(LOG_ERROR, "[obs-browser] servo_builder_build() failed");
-        return false;
-    }
+	blog(LOG_INFO, "[obs-browser] Servo instance created and linked successfully");
 
-    blog(LOG_INFO, "[obs-browser] Servo instance created and linked successfully");
+	obs_servo_destroy(servo);
 
-    servo_free(servo);
-
-    return true;
+	return true;
 }
 
 void obs_module_unload(void) {}

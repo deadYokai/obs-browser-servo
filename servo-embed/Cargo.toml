@@ -1,0 +1,23 @@
+[package]
+name = "obs-servo-embed"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "obs-browser's own embedding of Servo, exposing a small hand-written C ABI instead of going through servo/ffi/capi. Lives in obs-browser's own tree (not the servo submodule) - see PORTING.md."
+
+[lib]
+name = "obs_servo_embed"
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+servo = { path = "../servo/components/servo", features = [
+  "aws-lc-rs",
+  "baked-in-resources",
+  "bundled_freetype",
+  "harfrust",
+  "js_jit",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+servo = { path = "../servo/components/servo", features = ["no-wgl"] }
