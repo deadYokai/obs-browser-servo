@@ -1,5 +1,0 @@
-error: can't find lib `obs_servo_embed` at path `/home/kitsune/src/obs/obs-browser/servo-embed/lib.rs`
- --> /home/kitsune/src/obs/obs-browser/servo-embed/Cargo.toml
-error: can't find lib `obs_servo_embed` at path `/home/kitsune/src/obs/obs-browser/servo-embed/lib.rs`
- --> /home/kitsune/src/obs/obs-browser/servo-embed/Cargo.toml
-error: could not compile due to 2 previous target resolution errors
