@@ -3,7 +3,7 @@ name = "obs-servo-embed"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "obs-browser's own embedding of Servo, exposing a small hand-written C ABI instead of going through servo/ffi/capi. Lives in obs-browser's own tree (not the servo submodule) - see PORTING.md."
+description = "obs-browser's own embedding of Servo, exposing a small hand-written C ABI"
 
 [lib]
 name = "obs_servo_embed"
@@ -18,6 +18,10 @@ servo = { path = "../servo/components/servo", features = [
   "harfrust",
   "js_jit",
 ] }
+
+dpi = "0.1"
+url = "2.5"
+webrender_api = "0.70"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 servo = { path = "../servo/components/servo", features = ["no-wgl"] }

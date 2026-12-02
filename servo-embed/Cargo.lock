@@ -3764,7 +3764,10 @@ dependencies = [
 name = "obs-servo-embed"
 version = "0.1.0"
 dependencies = [
+ "dpi",
  "servo",
+ "url",
+ "webrender_api",
 ]
 
 [[package]]

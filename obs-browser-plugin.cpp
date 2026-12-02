@@ -1,73 +1,132 @@
-/******************************************************************************
- Copyright (C) 2014 by John R. Bradley <jrb@turrettech.com>
- Copyright (C) 2023 by Lain Bailey <lain@obsproject.com>
-
- This program is free software: you can redistribute it and/or modify
- it under the terms of the GNU General Public License as published by
- the Free Software Foundation, either version 2 of the License, or
- (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program.  If not, see <http://www.gnu.org/licenses/>.
- ******************************************************************************/
-
-/*
- * NOTE(servo-port): this is a *temporary* module entry point used while
- * obs-browser is being ported from CEF to Servo.
- * It intentionally does almost nothing yet: it proves
- * that obs-servo-embed (our own first-party Rust crate wrapping Servo's
- * real embedding API - see servo/ffi/obs-embed/lib.rs) links and
- * initializes/tears down correctly, and nothing more. It does NOT register
- * a browser source - that happens once obs-browser-source.cpp and
- * browser-client.cpp have been rewritten against obs-servo-embed in a
- * later phase.
- */
-
 #include <obs-module.h>
 #include <util/base.h>
 
 #include <obs_servo_embed.h>
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("obs-browser", "en-US")
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "Browser source plugin (Servo port scaffolding - source registration not yet implemented)";
+    return "Browser source plugin (Servo port)";
 }
+
+namespace {
+
+struct ServoRuntime {
+    std::mutex mutex;
+    std::condition_variable condition;
+
+    std::thread thread;
+
+    bool stopping = false;
+    bool wake_requested = false;
+
+    ObsServo *servo = nullptr;
+};
+
+ServoRuntime runtime;
 
 static void obs_servo_wake_callback(void *user_data)
 {
-	UNUSED_PARAMETER(user_data);
-	/* Nothing to wake yet: this smoke test never spins an event loop on
-	 * a separate thread. A real implementation would post to whatever
-	 * thread/queue drives obs_servo_spin_event_loop(). */
+    auto *state = static_cast<ServoRuntime *>(user_data);
+
+    if (!state)
+        return;
+
+    {
+        std::lock_guard lock(state->mutex);
+        state->wake_requested = true;
+    }
+
+    state->condition.notify_one();
 }
+
+static void servo_worker()
+{
+    ObsServoWaker waker = {};
+    waker.wake = obs_servo_wake_callback;
+    waker.user_data = &runtime;
+
+    // Create Servo on its owner thread.
+    ObsServo *servo = obs_servo_create(waker);
+
+    if (!servo) {
+        blog(LOG_ERROR, "[obs-browser] obs_servo_create() failed");
+        return;
+    }
+
+    {
+        std::lock_guard lock(runtime.mutex);
+        runtime.servo = servo;
+    }
+
+    blog(LOG_INFO, "[obs-browser] Servo instance created");
+
+    // Worker loop.
+    //
+    // Replace this wait with the Servo embedding event-loop/pump
+    // function when its API is available.
+    while (true) {
+        std::unique_lock lock(runtime.mutex);
+
+        runtime.condition.wait(lock, [] {
+            return runtime.stopping || runtime.wake_requested;
+        });
+
+        if (runtime.stopping)
+            break;
+
+        runtime.wake_requested = false;
+
+        lock.unlock();
+    }
+
+    // Destroy Servo on the same thread that created it.
+    obs_servo_destroy(servo);
+
+    {
+        std::lock_guard lock(runtime.mutex);
+        runtime.servo = nullptr;
+    }
+
+    blog(LOG_INFO, "[obs-browser] Servo instance destroyed");
+}
+
+} // namespace
 
 bool obs_module_load(void)
 {
-	blog(LOG_INFO, "[obs-browser] Servo port scaffolding loaded - no browser source registered yet");
+    blog(LOG_INFO, "[obs-browser] Loading Servo browser plugin");
 
-	ObsServoWaker waker = {};
-	waker.wake = obs_servo_wake_callback;
-	waker.user_data = nullptr;
+    {
+        std::lock_guard lock(runtime.mutex);
+        runtime.stopping = false;
+        runtime.wake_requested = false;
+    }
 
-	ObsServo *servo = obs_servo_create(waker);
-	if (!servo) {
-		blog(LOG_ERROR, "[obs-browser] obs_servo_create() failed");
-		return false;
-	}
+    runtime.thread = std::thread(servo_worker);
 
-	blog(LOG_INFO, "[obs-browser] Servo instance created and linked successfully");
-
-	obs_servo_destroy(servo);
-
-	return true;
+    return true;
 }
 
-void obs_module_unload(void) {}
+void obs_module_unload(void)
+{
+    blog(LOG_INFO, "[obs-browser] Shutting down Servo browser plugin");
+
+    {
+        std::lock_guard lock(runtime.mutex);
+        runtime.stopping = true;
+    }
+
+    runtime.condition.notify_one();
+
+    if (runtime.thread.joinable())
+        runtime.thread.join();
+
+    blog(LOG_INFO, "[obs-browser] Servo browser plugin unloaded");
+}
