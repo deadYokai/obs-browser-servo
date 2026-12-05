@@ -1,642 +1,398 @@
-#include "browser-panel-internal.hpp"
-#include "browser-panel-client.hpp"
-#include "cef-headers.hpp"
-#include "browser-app.hpp"
+#include "../browser-client.hpp"
+#include "browser-panel.hpp"
 
-#include <QWindow>
-#include <QApplication>
-
-#ifdef ENABLE_BROWSER_QT_LOOP
-#include <QEventLoop>
-#include <QThread>
-#endif
-
-#ifdef __APPLE__
-#include <objc/objc.h>
-#endif
+#include <chrono>
+#include <thread>
 
 #include <obs-module.h>
-#include <util/threading.h>
 #include <util/base.h>
-#include <thread>
-#include <cmath>
 
-#if !defined(_WIN32) && !defined(__APPLE__)
-#include <X11/Xlib.h>
-#endif
+#include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QTimer>
+#include <QWheelEvent>
 
-extern bool QueueCEFTask(std::function<void()> task);
-extern "C" void obs_browser_initialize(void);
-extern os_event_t *cef_started_event;
+#include <memory>
 
-std::mutex popup_whitelist_mutex;
-std::vector<PopupWhitelistInfo> popup_whitelist;
-std::vector<PopupWhitelistInfo> forced_popups;
-
-static int zoomLvls[] = {25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400};
-
-namespace {
-void detachBrowserWindow(CefRefPtr<CefBrowserHost> host)
+namespace
 {
-#ifdef _WIN32
-	HWND hwnd = (HWND)host->GetWindowHandle();
-	if (hwnd) {
-		ShowWindow(hwnd, SW_HIDE);
-		SetParent(hwnd, nullptr);
-	}
-#elif __APPLE__
-	SEL retain = sel_getUid("retain");
-	SEL release = sel_getUid("release");
-	SEL removeFromSuperview = sel_getUid("removeFromSuperview");
-	void *(*msgSend)(id, SEL) = (void *(*)(id, SEL))objc_msgSend;
 
-	id view = static_cast<id>(host->GetWindowHandle());
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-	if (view && view->isa) {
-		msgSend(view, retain);
-		msgSend(view, removeFromSuperview);
-		msgSend(view, release);
-	}
-#pragma clang diagnostic pop
-#else
-	UNUSED_PARAMETER(host);
-#endif
-}
-} // namespace
+    constexpr int kTickIntervalMs = 1000 / 30;
 
-/* ------------------------------------------------------------------------- */
+    int32_t QtButtonToServo(Qt::MouseButton button)
+    {
+        switch (button)
+        {
+            case Qt::LeftButton:
+                return 0;
+            case Qt::MiddleButton:
+                return 1;
+            case Qt::RightButton:
+                return 2;
+            default:
+                return -1;
+        }
+    }
 
-class CookieCheck : public CefCookieVisitor {
+    const char* QtKeyToDomKeyName(int qt_key)
+    {
+        switch (qt_key)
+        {
+            case Qt::Key_Return:
+            case Qt::Key_Enter:
+                return "Enter";
+            case Qt::Key_Backspace:
+                return "Backspace";
+            case Qt::Key_Tab:
+                return "Tab";
+            case Qt::Key_Escape:
+                return "Escape";
+            case Qt::Key_Delete:
+                return "Delete";
+            case Qt::Key_Left:
+                return "ArrowLeft";
+            case Qt::Key_Right:
+                return "ArrowRight";
+            case Qt::Key_Up:
+                return "ArrowUp";
+            case Qt::Key_Down:
+                return "ArrowDown";
+            case Qt::Key_Home:
+                return "Home";
+            case Qt::Key_End:
+                return "End";
+            case Qt::Key_PageUp:
+                return "PageUp";
+            case Qt::Key_PageDown:
+                return "PageDown";
+            case Qt::Key_Shift:
+                return "Shift";
+            case Qt::Key_Control:
+                return "Control";
+            case Qt::Key_Alt:
+                return "Alt";
+            case Qt::Key_Meta:
+                return "Meta";
+            case Qt::Key_CapsLock:
+                return "CapsLock";
+            default:
+                return nullptr;
+        }
+    }
+
+    uint32_t QtModifiersToServo(Qt::KeyboardModifiers mods)
+    {
+        uint32_t out = 0;
+        if (mods & Qt::ShiftModifier)
+            out |= 0x1;
+        if (mods & Qt::ControlModifier)
+            out |= 0x2;
+        if (mods & Qt::AltModifier)
+            out |= 0x4;
+        if (mods & Qt::MetaModifier)
+            out |= 0x8;
+        return out;
+    }
+
+}  // namespace
+
+class ServoCookieManager : public QCefCookieManager
+{
 public:
-	QCefCookieManager::cookie_exists_cb callback;
-	std::string target;
-	bool cookie_found = false;
+    bool DeleteCookies(const std::string&, const std::string&) override
+    {
+        blog(LOG_WARNING,
+             "[obs-browser] DeleteCookies() is a no-op on the Servo backend "
+             "(no embedder-facing cookie API upstream yet)");
+        return false;
+    }
 
-	inline CookieCheck(QCefCookieManager::cookie_exists_cb callback_, const std::string target_)
-		: callback(callback_),
-		  target(target_)
-	{
-	}
+    bool SetStoragePath(const std::string&, bool) override
+    {
+        return false;
+    }
 
-	virtual ~CookieCheck() { callback(cookie_found); }
+    bool FlushStore() override
+    {
+        return false;
+    }
 
-	virtual bool Visit(const CefCookie &cookie, int, int, bool &) override
-	{
-		CefString cef_name = cookie.name.str;
-		std::string name = cef_name;
-
-		if (name == target) {
-			cookie_found = true;
-			return false;
-		}
-		return true;
-	}
-
-	IMPLEMENT_REFCOUNTING(CookieCheck);
+    void CheckForCookie(const std::string&, const std::string&, cookie_exists_cb callback) override
+    {
+        callback(false);
+    }
 };
 
-struct QCefCookieManagerInternal : QCefCookieManager {
-	CefRefPtr<CefCookieManager> cm;
-	CefRefPtr<CefRequestContext> rc;
+class ServoCefWidget : public QCefWidget
+{
+public:
+    ServoCefWidget(QWidget* parent, const std::string& url)
+        : QCefWidget(parent)
+    {
+        setAttribute(Qt::WA_OpaquePaintEvent);
+        setFocusPolicy(Qt::StrongFocus);
+        setMouseTracking(true);
 
-	QCefCookieManagerInternal(const std::string &storage_path, bool persist_session_cookies)
-	{
-		if (os_event_try(cef_started_event) != 0) {
-			throw "Browser thread not initialized";
-		}
+        const qreal dpr = devicePixelRatioF();
+        const uint32_t w = std::max(1, static_cast<int>(width() * dpr));
+        const uint32_t h = std::max(1, static_cast<int>(height() * dpr));
 
-		BPtr<char> rpath = obs_module_config_path(storage_path.c_str());
-		if (os_mkdirs(rpath.Get()) == MKDIR_ERROR) {
-			throw "Failed to create cookie directory";
-		}
+        client_ = std::make_unique<BrowserClient>(w, h, url);
+        client_->SetTitleChangedCallback(
+            [this](const std::string& title) { emit titleChanged(QString::fromStdString(title)); });
+        client_->SetUrlChangedCallback(
+            [this](const std::string& url) { emit urlChanged(QString::fromStdString(url)); });
 
-		BPtr<char> path = os_get_abs_path_ptr(rpath.Get());
+        timer_.setInterval(kTickIntervalMs);
+        connect(&timer_, &QTimer::timeout, this, &ServoCefWidget::OnTick);
+        timer_.start();
+    }
 
-		CefRequestContextSettings settings;
-#if CHROME_VERSION_BUILD <= 6533
-		settings.persist_user_preferences = 1;
-#endif
-		CefString(&settings.cache_path) = path.Get();
-		rc = CefRequestContext::CreateContext(settings, CefRefPtr<CefRequestContextHandler>());
-		if (rc) {
-			cm = rc->GetCookieManager(nullptr);
-		}
+    ~ServoCefWidget() override
+    {
+        timer_.stop();
+    }
 
-		UNUSED_PARAMETER(persist_session_cookies);
-	}
+    void setURL(const std::string& url) override
+    {
+        if (client_)
+            client_->LoadUrl(url);
+    }
 
-	virtual bool DeleteCookies(const std::string &url, const std::string &name) override
-	{
-		return !!cm ? cm->DeleteCookies(url, name, nullptr) : false;
-	}
+    void setStartupScript(const std::string& script) override
+    {
+        startup_script_ = script;
+    }
 
-	virtual bool SetStoragePath(const std::string &storage_path, bool persist_session_cookies) override
-	{
-		BPtr<char> rpath = obs_module_config_path(storage_path.c_str());
-		BPtr<char> path = os_get_abs_path_ptr(rpath.Get());
+    void allowAllPopups(bool /*allow*/) override {}
 
-		CefRequestContextSettings settings;
-#if CHROME_VERSION_BUILD <= 6533
-		settings.persist_user_preferences = 1;
-#endif
-		CefString(&settings.cache_path) = storage_path;
-		rc = CefRequestContext::CreateContext(settings, CefRefPtr<CefRequestContextHandler>());
-		if (rc) {
-			cm = rc->GetCookieManager(nullptr);
-		}
+    void closeBrowser() override
+    {
+        timer_.stop();
+        client_.reset();
+    }
 
-		UNUSED_PARAMETER(persist_session_cookies);
-		return true;
-	}
+    void reloadPage() override
+    {
+        if (client_)
+            client_->Reload();
+    }
 
-	virtual bool FlushStore() override { return !!cm ? cm->FlushStore(nullptr) : false; }
+    bool zoomPage(int /*direction*/) override
+    {
+        return false;
+    }
 
-	virtual void CheckForCookie(const std::string &site, const std::string &cookie,
-				    cookie_exists_cb callback) override
-	{
-		if (!cm) {
-			return;
-		}
+    void executeJavaScript(const std::string& script) override
+    {
+        if (client_)
+            client_->ExecuteJavaScript(script);
+    }
 
-		CefRefPtr<CookieCheck> c = new CookieCheck(callback, cookie);
-		cm->VisitUrlCookies(site, false, c);
-	}
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        if (!client_ || !client_->IsValid())
+            return;
+
+        QImage image(client_->PixelBuffer(),
+                     static_cast<int>(client_->Width()),
+                     static_cast<int>(client_->Height()),
+                     QImage::Format_RGBA8888);
+        image.setDevicePixelRatio(devicePixelRatioF());
+
+        QPainter painter(this);
+        painter.drawImage(QPoint(0, 0), image);
+    }
+
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QWidget::resizeEvent(event);
+        if (!client_)
+            return;
+        const qreal dpr = devicePixelRatioF();
+        const uint32_t w = std::max(1, static_cast<int>(width() * dpr));
+        const uint32_t h = std::max(1, static_cast<int>(height() * dpr));
+        client_->Resize(w, h);
+    }
+
+    void showEvent(QShowEvent* event) override
+    {
+        QWidget::showEvent(event);
+        if (client_)
+            client_->SetVisible(true);
+        if (!startup_script_executed_ && client_)
+        {
+            client_->ExecuteJavaScript(startup_script_);
+            startup_script_executed_ = true;
+        }
+    }
+
+    void hideEvent(QHideEvent* event) override
+    {
+        QWidget::hideEvent(event);
+        if (client_)
+            client_->SetVisible(false);
+    }
+
+    void focusInEvent(QFocusEvent* event) override
+    {
+        QWidget::focusInEvent(event);
+        if (client_)
+            client_->SetFocused(true);
+    }
+
+    void focusOutEvent(QFocusEvent* event) override
+    {
+        QWidget::focusOutEvent(event);
+        if (client_)
+            client_->SetFocused(false);
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (client_)
+        {
+            const qreal dpr = devicePixelRatioF();
+            client_->SendMouseMove(static_cast<float>(event->position().x() * dpr),
+                                   static_cast<float>(event->position().y() * dpr));
+        }
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        HandleMouseButton(event, true);
+    }
+
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        HandleMouseButton(event, false);
+    }
+
+    void wheelEvent(QWheelEvent* event) override
+    {
+        if (client_)
+        {
+            const qreal dpr = devicePixelRatioF();
+            const QPointF pos = event->position() * dpr;
+            client_->SendWheel(static_cast<float>(pos.x()),
+                               static_cast<float>(pos.y()),
+                               event->angleDelta().x() / 8.0 * (76.0 / 15.0),
+                               event->angleDelta().y() / 8.0 * (76.0 / 15.0));
+        }
+        event->accept();
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        HandleKey(event, true);
+    }
+
+    void keyReleaseEvent(QKeyEvent* event) override
+    {
+        HandleKey(event, false);
+    }
+
+private:
+    void HandleMouseButton(QMouseEvent* event, bool is_down)
+    {
+        const int32_t button = QtButtonToServo(event->button());
+        if (button < 0 || !client_)
+            return;
+        if (!hasFocus())
+            setFocus(Qt::MouseFocusReason);
+        const qreal dpr = devicePixelRatioF();
+        client_->SendMouseButton(static_cast<float>(event->position().x() * dpr),
+                                 static_cast<float>(event->position().y() * dpr),
+                                 button,
+                                 is_down);
+    }
+
+    void HandleKey(QKeyEvent* event, bool is_down)
+    {
+        if (!client_)
+            return;
+        const uint32_t modifiers = QtModifiersToServo(event->modifiers());
+        const char* named = QtKeyToDomKeyName(event->key());
+        const QByteArray text = event->text().toUtf8();
+
+        std::string key_str;
+        if (named)
+        {
+            key_str = named;
+        }
+        else if (!text.isEmpty())
+        {
+            key_str = text.constData();
+        }
+        else
+        {
+            return;
+        }
+
+        client_->SendKey(is_down, key_str.c_str(), nullptr, modifiers, event->isAutoRepeat());
+    }
+
+    void OnTick()
+    {
+        if (client_ && client_->Tick())
+            update();
+    }
+
+    std::unique_ptr<BrowserClient> client_;
+    QTimer timer_;
+    std::string startup_script_;
+    bool startup_script_executed_ = false;
 };
 
-/* ------------------------------------------------------------------------- */
-
-QCefWidgetInternal::QCefWidgetInternal(QWidget *parent, const std::string &url_, CefRefPtr<CefRequestContext> rqc_)
-	: QCefWidget(parent),
-	  url(url_),
-	  rqc(rqc_)
+class ServoCef : public QCef
 {
-	setAttribute(Qt::WA_PaintOnScreen);
-	setAttribute(Qt::WA_StaticContents);
-	setAttribute(Qt::WA_NoSystemBackground);
-	setAttribute(Qt::WA_OpaquePaintEvent);
-	setAttribute(Qt::WA_DontCreateNativeAncestors);
-	setAttribute(Qt::WA_NativeWindow);
-
-	setFocusPolicy(Qt::ClickFocus);
-
-#ifndef __APPLE__
-	window = new QWindow();
-	window->setFlags(Qt::FramelessWindowHint);
-#endif
-}
-
-QCefWidgetInternal::~QCefWidgetInternal()
-{
-	closeBrowser();
-}
-
-void QCefWidgetInternal::closeBrowser()
-{
-	if (!cefBrowser) {
-		return;
-	}
-
-	CefRefPtr<CefBrowserHost> host{cefBrowser->GetHost()};
-
-	if (!host) {
-		return;
-	}
-
-	QEventLoop browserCloseLoop;
-
-	// Ensure that the native window used by CEF is not attached to the widget view hierarchy while the browser
-	// is closed.
-	//
-	// If the host window is not considered "destroyed" by the time CEF destroys the web contents of the associated
-	// browser object, it will close the host window itself. The "host" window in this case would be OBS Studio's
-	// main window however. So to ensure this cannot happen, the native window needs to be detached from the Qt
-	// view hierarchy so there is no associated host window to close.
-	auto preCloseBrowser = [&host]() {
-		detachBrowserWindow(host);
-	};
-
-	auto closeBrowser = [&host]() {
-		host->CloseBrowser(true);
-	};
-
-	connect(this, &QCefWidgetInternal::readyToClose, &browserCloseLoop, &QEventLoop::quit);
-
-	QTimer::singleShot(0, &browserCloseLoop, preCloseBrowser);
-	QTimer::singleShot(0, &browserCloseLoop, closeBrowser);
-	QTimer::singleShot(1000, &browserCloseLoop, &QEventLoop::quit);
-
-	browserCloseLoop.exec();
-
-	CefRefPtr<CefClient> client{host->GetClient()};
-
-	if (client) {
-		QCefBrowserClient *browserClient{static_cast<QCefBrowserClient *>(client.get())};
-		browserClient->widget = nullptr;
-	}
-
-	cefBrowser = nullptr;
-}
-
-#ifdef __linux__
-static bool XWindowHasAtom(Display *display, Window w, Atom a)
-{
-	Atom type;
-	int format;
-	unsigned long nItems;
-	unsigned long bytesAfter;
-	unsigned char *data = NULL;
-
-	if (XGetWindowProperty(display, w, a, 0, LONG_MAX, False, AnyPropertyType, &type, &format, &nItems, &bytesAfter,
-			       &data) != Success) {
-		return false;
-	}
-
-	if (data) {
-		XFree(data);
-	}
-
-	return type != None;
-}
-
-/* On Linux / X11, CEF sets the XdndProxy of the toplevel window
- * it's attached to, so that it can read drag events. When this
- * toplevel happens to be OBS Studio's main window (e.g. when a
- * browser panel is docked into to the main window), setting the
- * XdndProxy atom ends up breaking DnD of sources and scenes. Thus,
- * we have to manually unset this atom.
- */
-void QCefWidgetInternal::unsetToplevelXdndProxy()
-{
-	if (!cefBrowser) {
-		return;
-	}
-
-	CefWindowHandle browserHandle = cefBrowser->GetHost()->GetWindowHandle();
-	Display *xDisplay = cef_get_xdisplay();
-	Window toplevel, root, parent, *children;
-	unsigned int nChildren;
-	bool found = false;
-
-	toplevel = browserHandle;
-
-	// Find the toplevel
-	Atom netWmPidAtom = XInternAtom(xDisplay, "_NET_WM_PID", False);
-	do {
-		if (XQueryTree(xDisplay, toplevel, &root, &parent, &children, &nChildren) == 0) {
-			return;
-		}
-
-		if (children) {
-			XFree(children);
-		}
-
-		if (root == parent || !XWindowHasAtom(xDisplay, parent, netWmPidAtom)) {
-			found = true;
-			break;
-		}
-		toplevel = parent;
-	} while (true);
-
-	if (!found) {
-		return;
-	}
-
-	// Check if the XdndProxy property is set
-	Atom xDndProxyAtom = XInternAtom(xDisplay, "XdndProxy", False);
-	if (needsDeleteXdndProxy && !XWindowHasAtom(xDisplay, toplevel, xDndProxyAtom)) {
-		QueueCEFTask([this]() { unsetToplevelXdndProxy(); });
-		return;
-	}
-
-	XDeleteProperty(xDisplay, toplevel, xDndProxyAtom);
-	needsDeleteXdndProxy = false;
-}
-#endif
-
-void QCefWidgetInternal::Init()
-{
-#ifndef __APPLE__
-	WId handle = window->winId();
-	QSize size = this->size();
-	size *= devicePixelRatioF();
-	bool success = QueueCEFTask(
-		[this, handle, size]()
-#else
-	WId handle = winId();
-	bool success = QueueCEFTask(
-		[this, handle]()
-#endif
-		{
-			CefWindowInfo windowInfo;
-
-			/* Make sure Init isn't called more than once. */
-			if (cefBrowser) {
-				return;
-			}
-
-#ifdef __APPLE__
-			QSize size = this->size();
-#endif
-
-#if CHROME_VERSION_BUILD >= 6533
-			windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-#endif
-
-			windowInfo.SetAsChild((CefWindowHandle)handle, CefRect(0, 0, size.width(), size.height()));
-
-			CefRefPtr<QCefBrowserClient> browserClient =
-				new QCefBrowserClient(this, script, allowAllPopups_);
-
-			CefBrowserSettings cefBrowserSettings;
-			cefBrowser = CefBrowserHost::CreateBrowserSync(windowInfo, browserClient, url,
-								       cefBrowserSettings,
-								       CefRefPtr<CefDictionaryValue>(), rqc);
-
-#ifdef __linux__
-			QueueCEFTask([this]() { unsetToplevelXdndProxy(); });
-#endif
-		});
-
-	if (success) {
-		timer.stop();
-#ifndef __APPLE__
-		if (!container) {
-			container = QWidget::createWindowContainer(window, this);
-			container->show();
-		}
-
-		Resize();
-#endif
-	}
-}
-
-void QCefWidgetInternal::resizeEvent(QResizeEvent *event)
-{
-	QWidget::resizeEvent(event);
-#ifndef __APPLE__
-	Resize();
-}
-
-void QCefWidgetInternal::Resize()
-{
-	if (os_event_try(cef_started_event) != 0) {
-		return;
-	}
-
-	QSize size = this->size() * devicePixelRatioF();
-
-	bool success = QueueCEFTask([this, size]() {
-		if (!cefBrowser) {
-			return;
-		}
-
-		CefWindowHandle handle = cefBrowser->GetHost()->GetWindowHandle();
-
-		if (!handle) {
-			return;
-		}
-
-#ifdef _WIN32
-		SetWindowPos((HWND)handle, nullptr, 0, 0, size.width(), size.height(),
-			     SWP_NOMOVE | SWP_NOOWNERZORDER | SWP_NOZORDER);
-		SendMessage((HWND)handle, WM_SIZE, 0, MAKELPARAM(size.width(), size.height()));
-#else
-		Display *xDisplay = cef_get_xdisplay();
-
-		if (!xDisplay)
-			return;
-
-		XWindowChanges changes = {0};
-		changes.x = 0;
-		changes.y = 0;
-		changes.width = size.width();
-		changes.height = size.height();
-		XConfigureWindow(xDisplay, (Window)handle, CWX | CWY | CWHeight | CWWidth, &changes);
-#if CHROME_VERSION_BUILD >= 4638
-		XSync(xDisplay, false);
-#endif
-#endif
-	});
-
-	if (success && container) {
-		container->resize(size.width(), size.height());
-	}
-#endif
-}
-
-void QCefWidgetInternal::finishCloseBrowser()
-{
-	emit readyToClose();
-}
-
-void QCefWidgetInternal::showEvent(QShowEvent *event)
-{
-	QWidget::showEvent(event);
-
-	if (!cefBrowser) {
-		obs_browser_initialize();
-		connect(&timer, &QTimer::timeout, this, &QCefWidgetInternal::Init);
-		timer.start(500);
-		QTimer::singleShot(0, [this]() { Init(); });
-	}
-}
-
-QPaintEngine *QCefWidgetInternal::paintEngine() const
-{
-	return nullptr;
-}
-
-void QCefWidgetInternal::setURL(const std::string &url_)
-{
-	url = url_;
-	if (cefBrowser) {
-		cefBrowser->GetMainFrame()->LoadURL(url);
-	}
-}
-
-void QCefWidgetInternal::reloadPage()
-{
-	if (cefBrowser) {
-		cefBrowser->ReloadIgnoreCache();
-	}
-}
-
-void QCefWidgetInternal::setStartupScript(const std::string &script_)
-{
-	script = script_;
-}
-
-void QCefWidgetInternal::executeJavaScript(const std::string &script_)
-{
-	if (!cefBrowser) {
-		return;
-	}
-
-	CefRefPtr<CefFrame> frame = cefBrowser->GetMainFrame();
-	std::string url = frame->GetURL();
-	frame->ExecuteJavaScript(script_, url, 0);
-}
-
-void QCefWidgetInternal::allowAllPopups(bool allow)
-{
-	allowAllPopups_ = allow;
-}
-
-bool QCefWidgetInternal::zoomPage(int direction)
-{
-	if (!cefBrowser || direction < -1 || direction > 1) {
-		return false;
-	}
-
-	CefRefPtr<CefBrowserHost> host = cefBrowser->GetHost();
-	if (direction == 0) {
-		// Reset zoom
-		host->SetZoomLevel(0);
-		return true;
-	}
-
-	int currentZoomPercent = round(pow(1.2, host->GetZoomLevel()) * 100.0);
-	int zoomCount = sizeof(zoomLvls) / sizeof(zoomLvls[0]);
-	int zoomIdx = 0;
-
-	while (zoomIdx < zoomCount) {
-		if (zoomLvls[zoomIdx] == currentZoomPercent) {
-			break;
-		}
-		zoomIdx++;
-	}
-	if (zoomIdx == zoomCount) {
-		return false;
-	}
-
-	int newZoomIdx = zoomIdx;
-	if (direction == -1 && zoomIdx > 0) {
-		// Zoom out
-		newZoomIdx -= 1;
-	} else if (direction == 1 && zoomIdx >= 0 && zoomIdx < zoomCount - 1) {
-		// Zoom in
-		newZoomIdx += 1;
-	}
-
-	if (newZoomIdx != zoomIdx) {
-		int newZoomLvl = zoomLvls[newZoomIdx];
-		// SetZoomLevel only accepts a zoomLevel, not a percentage
-		host->SetZoomLevel(log(newZoomLvl / 100.0) / log(1.2));
-		return true;
-	}
-	return false;
-}
-
-/* ------------------------------------------------------------------------- */
-
-struct QCefInternal : QCef {
-	virtual bool init_browser(void) override;
-	virtual bool initialized(void) override;
-	virtual bool wait_for_browser_init(void) override;
-
-	virtual QCefWidget *create_widget(QWidget *parent, const std::string &url,
-					  QCefCookieManager *cookie_manager) override;
-
-	virtual QCefCookieManager *create_cookie_manager(const std::string &storage_path,
-							 bool persist_session_cookies) override;
-
-	virtual BPtr<char> get_cookie_path(const std::string &storage_path) override;
-
-	virtual void add_popup_whitelist_url(const std::string &url, QObject *obj) override;
-	virtual void add_force_popup_url(const std::string &url, QObject *obj) override;
+public:
+    bool init_browser() override
+    {
+        return obs_browser_servo_ready();
+    }
+
+    bool initialized() override
+    {
+        return obs_browser_servo_ready();
+    }
+
+    bool wait_for_browser_init() override
+    {
+        for (int i = 0; i < 100 && !obs_browser_servo_ready(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        return obs_browser_servo_ready();
+    }
+
+    QCefWidget* create_widget(QWidget* parent, const std::string& url, QCefCookieManager*) override
+    {
+        return new ServoCefWidget(parent, url);
+    }
+
+    QCefCookieManager* create_cookie_manager(const std::string&, bool) override
+    {
+        return new ServoCookieManager();
+    }
+
+    BPtr<char> get_cookie_path(const std::string&) override
+    {
+        return BPtr<char>(nullptr);
+    }
+
+    void add_popup_whitelist_url(const std::string&, QObject*) override {}
+
+    void add_force_popup_url(const std::string&, QObject*) override {}
 };
 
-bool QCefInternal::init_browser(void)
+extern "C" EXPORT QCef* obs_browser_create_qcef(void)
 {
-	if (os_event_try(cef_started_event) == 0) {
-		return true;
-	}
-
-	obs_browser_initialize();
-	return false;
+    return new ServoCef();
 }
-
-bool QCefInternal::initialized(void)
-{
-	return os_event_try(cef_started_event) == 0;
-}
-
-bool QCefInternal::wait_for_browser_init(void)
-{
-	return os_event_wait(cef_started_event) == 0;
-}
-
-QCefWidget *QCefInternal::create_widget(QWidget *parent, const std::string &url, QCefCookieManager *cm)
-{
-	QCefCookieManagerInternal *cmi = reinterpret_cast<QCefCookieManagerInternal *>(cm);
-
-	return new QCefWidgetInternal(parent, url, cmi ? cmi->rc : nullptr);
-}
-
-namespace {
-std::string getUpdatedCookiePath(std::string storagePath)
-{
-	constexpr std::string_view searchToken{"obs_profile_cookies/"};
-	constexpr std::string_view replaceToken{"obs_profile_cookies_"};
-
-	size_t pos = storagePath.find(searchToken);
-	if (pos != std::string::npos) {
-		storagePath.replace(pos, searchToken.length(), replaceToken);
-	}
-
-	return storagePath;
-}
-} // namespace
-
-QCefCookieManager *QCefInternal::create_cookie_manager(const std::string &storage_path, bool persist_session_cookies)
-{
-	std::string path = storage_path;
-#if CHROME_VERSION_BUILD > 6533
-	// TODO: Update obs-studio to use the new path structure due to subdirectories not being supported by CEF
-	// https://github.com/obsproject/obs-studio/issues/13498
-	path = getUpdatedCookiePath(storage_path);
-#endif
-	try {
-		return new QCefCookieManagerInternal(path, persist_session_cookies);
-	} catch (const char *error) {
-		blog(LOG_ERROR, "Failed to create cookie manager: %s", error);
-		return nullptr;
-	}
-}
-
-BPtr<char> QCefInternal::get_cookie_path(const std::string &storage_path)
-{
-	std::string path = storage_path;
-#if CHROME_VERSION_BUILD > 6533
-	// TODO: Update obs-studio to use the new path structure due to subdirectories not being supported by CEF
-	// https://github.com/obsproject/obs-studio/issues/13498
-	path = getUpdatedCookiePath(storage_path);
-#endif
-	BPtr<char> rpath = obs_module_config_path(path.c_str());
-	return os_get_abs_path_ptr(rpath.Get());
-}
-
-void QCefInternal::add_popup_whitelist_url(const std::string &url, QObject *obj)
-{
-	std::lock_guard<std::mutex> lock(popup_whitelist_mutex);
-	popup_whitelist.emplace_back(url, obj);
-}
-
-void QCefInternal::add_force_popup_url(const std::string &url, QObject *obj)
-{
-	std::lock_guard<std::mutex> lock(popup_whitelist_mutex);
-	forced_popups.emplace_back(url, obj);
-}
-
-extern "C" EXPORT QCef *obs_browser_create_qcef(void)
-{
-	return new QCefInternal();
-}
-
-#define BROWSER_PANEL_VERSION 3
 
 extern "C" EXPORT int obs_browser_qcef_version_export(void)
 {
-	return BROWSER_PANEL_VERSION;
+    return 3;
 }

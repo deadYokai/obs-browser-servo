@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "accesskit"
-version = "0.24.1"
+version = "0.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320"
+checksum = "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
 dependencies = [
  "enumn",
  "serde",
@@ -3197,19 +3197,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mozangle"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5892d91814b6681a2406067efec53abe9ba4fe8748dcd99e4f5a96a99a05ac0"
-dependencies = [
- "bindgen",
- "cc",
- "gl_generator",
- "libz-sys",
- "walkdir",
-]
-
-[[package]]
 name = "mozjs"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3765,6 +3752,10 @@ name = "obs-servo-embed"
 version = "0.1.0"
 dependencies = [
  "dpi",
+ "http",
+ "keyboard-types",
+ "mime_guess",
+ "percent-encoding",
  "servo",
  "url",
  "webrender_api",
@@ -4833,7 +4824,7 @@ dependencies = [
 [[package]]
 name = "selectors"
 version = "0.43.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser",
@@ -4967,7 +4958,7 @@ dependencies = [
 
 [[package]]
 name = "servo"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "arboard",
@@ -4983,7 +4974,6 @@ dependencies = [
  "ipc-channel",
  "keyboard-types",
  "log",
- "mozangle",
  "ohos-pasteboard",
  "parking_lot",
  "rustc-hash",
@@ -5030,7 +5020,7 @@ dependencies = [
 
 [[package]]
 name = "servo-allocator"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -5038,7 +5028,7 @@ dependencies = [
 
 [[package]]
 name = "servo-background-hang-monitor"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "backtrace",
  "crossbeam-channel",
@@ -5052,7 +5042,7 @@ dependencies = [
 
 [[package]]
 name = "servo-background-hang-monitor-api"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "serde",
  "servo-base",
@@ -5060,7 +5050,7 @@ dependencies = [
 
 [[package]]
 name = "servo-base"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "crossbeam-channel",
@@ -5086,7 +5076,7 @@ dependencies = [
 
 [[package]]
 name = "servo-canvas"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bytemuck",
  "crossbeam-channel",
@@ -5111,7 +5101,7 @@ dependencies = [
 
 [[package]]
 name = "servo-canvas-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "crossbeam-channel",
  "euclid",
@@ -5133,7 +5123,7 @@ dependencies = [
 
 [[package]]
 name = "servo-config"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "num_enum",
  "serde",
@@ -5145,7 +5135,7 @@ dependencies = [
 
 [[package]]
 name = "servo-config-macro"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5155,7 +5145,7 @@ dependencies = [
 
 [[package]]
 name = "servo-constellation"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "backtrace",
@@ -5197,7 +5187,7 @@ dependencies = [
 
 [[package]]
 name = "servo-constellation-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "base64 0.23.1",
@@ -5231,14 +5221,14 @@ dependencies = [
 
 [[package]]
 name = "servo-default-resources"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "servo-embedder-traits",
 ]
 
 [[package]]
 name = "servo-deny-public-fields"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -5247,7 +5237,7 @@ dependencies = [
 
 [[package]]
 name = "servo-devtools"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "atomic_refcell",
  "base64 0.23.1",
@@ -5276,7 +5266,7 @@ dependencies = [
 
 [[package]]
 name = "servo-devtools-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bytes",
  "http",
@@ -5293,7 +5283,7 @@ dependencies = [
 
 [[package]]
 name = "servo-dom-struct"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -5303,7 +5293,7 @@ dependencies = [
 
 [[package]]
 name = "servo-embedder-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "bitflags 2.13.2",
@@ -5337,7 +5327,7 @@ dependencies = [
 
 [[package]]
 name = "servo-fonts"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "app_units",
  "atomic_refcell",
@@ -5395,7 +5385,7 @@ dependencies = [
 
 [[package]]
 name = "servo-fonts-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "atomic_refcell",
  "dwrote",
@@ -5421,7 +5411,7 @@ dependencies = [
 
 [[package]]
 name = "servo-geometry"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "app_units",
  "euclid",
@@ -5433,7 +5423,7 @@ dependencies = [
 
 [[package]]
 name = "servo-hyper-serde"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "cookie 0.18.3",
  "headers",
@@ -5446,7 +5436,7 @@ dependencies = [
 
 [[package]]
 name = "servo-jstraceable-derive"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -5455,7 +5445,7 @@ dependencies = [
 
 [[package]]
 name = "servo-layout"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "app_units",
@@ -5518,7 +5508,7 @@ dependencies = [
 
 [[package]]
 name = "servo-layout-api"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "app_units",
@@ -5535,6 +5525,7 @@ dependencies = [
  "serde",
  "servo-background-hang-monitor-api",
  "servo-base",
+ "servo-constellation-traits",
  "servo-embedder-traits",
  "servo-fonts",
  "servo-malloc-size-of",
@@ -5553,7 +5544,7 @@ dependencies = [
 
 [[package]]
 name = "servo-malloc-size-of"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "app_units",
  "atomic_refcell",
@@ -5605,7 +5596,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "servo-base",
  "servo-media-audio",
@@ -5617,7 +5608,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-audio"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "byte-slice-cast",
  "euclid",
@@ -5643,7 +5634,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-derive"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5652,7 +5643,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-dummy"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "servo-base",
@@ -5667,7 +5658,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-ohos"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "crossbeam-channel",
  "libc",
@@ -5691,7 +5682,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-player"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "serde",
@@ -5703,7 +5694,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-streams"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "servo-malloc-size-of",
@@ -5712,7 +5703,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-thread"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "euclid",
  "ipc-channel",
@@ -5730,7 +5721,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "servo-malloc-size-of",
@@ -5738,7 +5729,7 @@ dependencies = [
 
 [[package]]
 name = "servo-media-webrtc"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "log",
  "malloc_size_of_derive",
@@ -5749,7 +5740,7 @@ dependencies = [
 
 [[package]]
 name = "servo-metrics"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "servo-base",
@@ -5763,7 +5754,7 @@ dependencies = [
 
 [[package]]
 name = "servo-net"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "async-compression",
  "async-recursion",
@@ -5842,7 +5833,7 @@ dependencies = [
 
 [[package]]
 name = "servo-net-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bytes",
  "content-security-policy",
@@ -5886,7 +5877,7 @@ dependencies = [
 
 [[package]]
 name = "servo-paint"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bitflags 2.13.2",
  "crossbeam-channel",
@@ -5920,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "servo-paint-api"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "bitflags 2.13.2",
  "crossbeam-channel",
@@ -5953,7 +5944,7 @@ dependencies = [
 
 [[package]]
 name = "servo-pixels"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "euclid",
  "image",
@@ -5967,7 +5958,7 @@ dependencies = [
 
 [[package]]
 name = "servo-profile"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "log",
@@ -5984,7 +5975,7 @@ dependencies = [
 
 [[package]]
 name = "servo-profile-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "crossbeam-channel",
  "ipc-channel",
@@ -5999,7 +5990,7 @@ dependencies = [
 
 [[package]]
 name = "servo-script"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "app_units",
@@ -6078,6 +6069,7 @@ dependencies = [
  "servo-script-bindings",
  "servo-script-traits",
  "servo-script-webcrypto",
+ "servo-speech-traits",
  "servo-storage-traits",
  "servo-timers",
  "servo-tracing",
@@ -6109,7 +6101,7 @@ dependencies = [
 
 [[package]]
 name = "servo-script-bindings"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "atomic_refcell",
  "bitflags 2.13.2",
@@ -6155,7 +6147,7 @@ dependencies = [
 
 [[package]]
 name = "servo-script-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "accesskit",
  "bitflags 2.13.2",
@@ -6189,7 +6181,7 @@ dependencies = [
 
 [[package]]
 name = "servo-script-webcrypto"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "mozjs",
@@ -6204,8 +6196,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "servo-speech-traits"
+version = "0.9.0"
+dependencies = [
+ "malloc_size_of_derive",
+ "servo-malloc-size-of",
+]
+
+[[package]]
 name = "servo-storage"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "libc",
  "log",
@@ -6229,7 +6229,7 @@ dependencies = [
 
 [[package]]
 name = "servo-storage-traits"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "malloc_size_of_derive",
  "serde",
@@ -6242,7 +6242,7 @@ dependencies = [
 
 [[package]]
 name = "servo-timers"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "crossbeam-channel",
  "malloc_size_of_derive",
@@ -6251,7 +6251,7 @@ dependencies = [
 
 [[package]]
 name = "servo-tracing"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6260,7 +6260,7 @@ dependencies = [
 
 [[package]]
 name = "servo-url"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "encoding_rs",
  "malloc_size_of_derive",
@@ -6273,7 +6273,7 @@ dependencies = [
 
 [[package]]
 name = "servo-wakelock"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "serde",
  "servo-embedder-traits",
@@ -6281,7 +6281,7 @@ dependencies = [
 
 [[package]]
 name = "servo-webvtt"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "html5ever",
  "markup5ever",
@@ -6290,7 +6290,7 @@ dependencies = [
 
 [[package]]
 name = "servo-webxr-api"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "euclid",
  "ipc-channel",
@@ -6305,7 +6305,7 @@ dependencies = [
 
 [[package]]
 name = "servo-xpath"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "log",
  "malloc_size_of_derive",
@@ -6316,7 +6316,7 @@ dependencies = [
 [[package]]
 name = "servo_arc"
 version = "0.6.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "serde",
  "stable_deref_trait",
@@ -6608,8 +6608,8 @@ dependencies = [
 
 [[package]]
 name = "stylo"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -6667,8 +6667,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_atoms"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "string_cache",
  "string_cache_codegen",
@@ -6676,8 +6676,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_derive"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -6688,8 +6688,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_dom"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -6697,8 +6697,8 @@ dependencies = [
 
 [[package]]
 name = "stylo_malloc_size_of"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "app_units",
  "cssparser",
@@ -6716,16 +6716,16 @@ dependencies = [
 
 [[package]]
 name = "stylo_static_prefs"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]
 name = "stylo_traits"
-version = "0.24.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+version = "0.25.0"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -6862,9 +6862,9 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.15.1"
+version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
+checksum = "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
 dependencies = [
  "serde",
  "slotmap",
@@ -7061,7 +7061,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "to_shmem"
 version = "0.8.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "cssparser",
  "hashbrown 0.17.2",
@@ -7075,7 +7075,7 @@ dependencies = [
 [[package]]
 name = "to_shmem_derive"
 version = "0.3.0"
-source = "git+https://github.com/servo/stylo?rev=f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a#f1e7c6bb3cf4c4e68ce7f374a894057bb8f2f95a"
+source = "git+https://github.com/servo/stylo?rev=37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b#37a10b5fff6240ce28e0bb159ef1db62b0a8fb5b"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
